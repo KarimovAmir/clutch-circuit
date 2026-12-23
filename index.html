@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clutch Circuit</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; background:#07101d; color:#f5f8ff }
+    * { box-sizing:border-box } body { margin:0; min-height:100vh; background:radial-gradient(circle at 50% 0,#183358,#07101d 65%); }
+    .shell { max-width:1100px; margin:auto; padding:24px; } header, .stats, .actions { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap }
+    h1 { margin:0; letter-spacing:.12em; font-size:clamp(1.5rem,4vw,2.7rem) } h2 { margin:0 0 12px } p { line-height:1.5; color:#bdcbe1 }
+    .eyebrow { color:#5fe6e0; font-size:.8rem; font-weight:800; letter-spacing:.18em } .badge { border:1px solid #54bfc2; border-radius:99px; padding:8px 12px; color:#8ef1e9; font-weight:700 }
+    main { display:grid; grid-template-columns:minmax(0,1fr) 285px; gap:18px; margin-top:22px } .panel { border:1px solid #34506c; border-radius:18px; background:#0d1b2dee; box-shadow:0 18px 40px #0004; padding:18px }
+    .stats { margin-bottom:16px } .stat { min-width:100px } .stat strong { display:block; font-size:1.55rem; font-variant-numeric:tabular-nums } .stat span { color:#9bb0c9; font-size:.75rem; text-transform:uppercase; letter-spacing:.12em }
+    #arena { position:relative; height:min(56vw,500px); min-height:350px; overflow:hidden; border:1px solid #34516c; border-radius:14px; background:linear-gradient(#182b43 1px,transparent 1px),linear-gradient(90deg,#182b43 1px,transparent 1px),radial-gradient(circle at 50% 45%,#132d48,#081623); background-size:40px 40px,40px 40px,auto; touch-action:manipulation; }
+    #arena::before { content:""; position:absolute; inset:15%; border:1px solid #224963; border-radius:50%; pointer-events:none }
+    .target { position:absolute; width:64px; height:64px; border-radius:50%; border:3px solid #fff; background:#f76583; box-shadow:0 0 0 8px #f7658344,0 0 30px #f76583; cursor:crosshair; transform:translate(-50%,-50%); z-index:2; animation:appear .16s ease-out; }
+    .target::after { content:""; position:absolute; inset:17px; border:3px solid #fff; border-radius:50% } .target:focus-visible, button:focus-visible, input:focus-visible { outline:3px solid #ffdc72; outline-offset:3px }
+    @keyframes appear { from { scale:.4; opacity:.3 } to { scale:1; opacity:1 } }
+    .overlay { position:absolute; inset:0; display:grid; place-items:center; background:#071220d9; z-index:3; padding:22px; text-align:center } .overlay[hidden], .target[hidden] { display:none }
+    .overlay-card { max-width:440px } .overlay h2 { font-size:2rem } .overlay p { margin:10px 0 22px }
+    button { border:0; border-radius:10px; padding:12px 18px; background:#5fe6e0; color:#08202c; font:inherit; font-weight:800; cursor:pointer } button:hover { filter:brightness(1.12) } button.secondary { background:#243c57; color:#fff } button:disabled { opacity:.45; cursor:not-allowed }
+    .actions { margin-top:16px } .hint { color:#91acc5; font-size:.85rem } input { background:#081725; border:1px solid #5c7996; border-radius:8px; color:#fff; font:inherit; padding:10px; max-width:175px }
+    ol { padding-left:25px; margin:10px 0 } li { padding:9px 0; border-bottom:1px solid #263b50; font-variant-numeric:tabular-nums } li span { float:right; color:#6de7df; font-weight:800 } .empty { color:#95aac1 }
+    .small { font-size:.84rem } footer { margin-top:16px; color:#91a6bf; font-size:.8rem }
+    @media(max-width:760px) { main { grid-template-columns:1fr } #arena { height:450px } }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header><div><div class="eyebrow">OFFLINE BOOTH GAME</div><h1>CLUTCH CIRCUIT</h1></div><div class="badge">60 SECOND CHALLENGE</div></header>
+    <main>
+      <section class="panel" aria-label="Game">
+        <div class="stats" aria-live="polite"><div class="stat"><strong id="time">60</strong><span>Seconds</span></div><div class="stat"><strong id="score">0</strong><span>Score</span></div><div class="stat"><strong id="streak">0</strong><span>Streak</span></div><div class="stat"><strong id="accuracy">100%</strong><span>Accuracy</span></div></div>
+        <div id="arena" aria-label="Reaction game arena"><button id="target" class="target" type="button" aria-label="Hit target" hidden></button>
+          <div id="overlay" class="overlay"><div class="overlay-card"><h2 id="overlay-title">Ready to clutch?</h2><p id="overlay-copy">Hit the glowing targets as fast as you can. Click or tap them, or press Space. Misses break your streak. One round takes 60 seconds.</p><button id="start" type="button">Start round</button></div></div>
+        </div>
+        <div class="actions"><div><button id="reset" type="button" class="secondary">Reset round</button> <button id="sound" type="button" class="secondary" aria-pressed="false">Sound: off</button></div><div class="hint">Click / tap target · Space to hit · Esc to reset</div></div>
+      </section>
+      <aside class="panel"><h2>Local leaderboard</h2><p class="small">Saved on this device. Works without Wi-Fi. Names and scores stay in this browser.</p><ol id="leaders"></ol><p id="empty" class="empty">First place is waiting.</p><div id="save-box" hidden><label for="player">Your name</label><p><input id="player" maxlength="18" autocomplete="off" placeholder="Player name"></p><button id="save" type="button">Save score</button></div></aside>
+    </main><footer>Original game and graphics. No account or network connection required.</footer>
+  </div>
+  <script>
+  (() => {
+    'use strict';
+    const DURATION = 60, KEY = 'clutch-circuit-leaders-v1';
+    const $ = id => document.getElementById(id);
+    const arena = $('arena'), target = $('target'), overlay = $('overlay');
+    let mode = 'idle', score = 0, streak = 0, hits = 0, attempts = 0, remaining = DURATION, deadline = 0, tick = null, next = null, sound = false, audio = null;
+    function leaders() { try { const value = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(value) ? value.filter(x => typeof x.name === 'string' && Number.isFinite(x.score)).slice(0,10) : []; } catch { return []; } }
+    function renderLeaders() { const list = $('leaders'); list.replaceChildren(); const entries = leaders(); $('empty').hidden = entries.length > 0; for (const row of entries) { const li = document.createElement('li'), name = document.createTextNode(row.name), points = document.createElement('span'); points.textContent = row.score; li.append(name, points); list.append(li); } }
+    function render() { $('time').textContent = remaining; $('score').textContent = score; $('streak').textContent = streak; $('accuracy').textContent = attempts ? `${Math.round(hits / attempts * 100)}%` : '100%'; }
+    function beep(frequency) { if (!sound) return; try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); const oscillator = audio.createOscillator(), gain = audio.createGain(); oscillator.frequency.value = frequency; gain.gain.value = .07; oscillator.connect(gain).connect(audio.destination); oscillator.start(); oscillator.stop(audio.currentTime + .07); } catch {} }
+    function clearTimers() { clearInterval(tick); clearTimeout(next); tick = next = null; }
+    function place() { if (mode !== 'playing') return; const margin = 42, w = arena.clientWidth, h = arena.clientHeight; target.style.left = `${margin + Math.random() * Math.max(0,w - margin * 2)}px`; target.style.top = `${margin + Math.random() * Math.max(0,h - margin * 2)}px`; target.hidden = false; }
+    function finish() { if (mode !== 'playing') return; mode = 'finished'; clearTimers(); remaining = 0; target.hidden = true; render(); $('overlay-title').textContent = `Round complete: ${score}`; $('overlay-copy').textContent = `${hits} hits · ${attempts ? Math.round(hits / attempts * 100) : 0}% accuracy. Save your score, then pass the booth to the next player.`; $('start').textContent = 'Play again'; overlay.hidden = false; $('save-box').hidden = false; $('save').disabled = false; }
+    function start() { clearTimers(); mode = 'playing'; score = streak = hits = attempts = 0; remaining = DURATION; deadline = performance.now() + DURATION * 1000; overlay.hidden = true; $('save-box').hidden = true; render(); place(); tick = setInterval(() => { remaining = Math.max(0, Math.ceil((deadline - performance.now()) / 1000)); render(); if (!remaining) finish(); }, 100); }
+    function reset() { clearTimers(); mode = 'idle'; target.hidden = true; overlay.hidden = false; $('overlay-title').textContent = 'Ready to clutch?'; $('overlay-copy').textContent = 'Hit the glowing targets as fast as you can. Click or tap them, or press Space. Misses break your streak. One round takes 60 seconds.'; $('start').textContent = 'Start round'; $('save-box').hidden = true; score = streak = hits = attempts = 0; remaining = DURATION; render(); }
+    function hit() { if (mode !== 'playing' || target.hidden) return; attempts++; hits++; streak++; score += 100 + Math.min(streak, 10) * 10; target.hidden = true; beep(650 + Math.min(streak, 10) * 40); render(); next = setTimeout(place, 120); }
+    target.addEventListener('click', e => { e.stopPropagation(); hit(); });
+    arena.addEventListener('click', e => { if (mode !== 'playing' || e.target !== arena) return; attempts++; streak = 0; beep(180); render(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') reset(); if (e.code === 'Space' && mode === 'playing' && document.activeElement !== $('player')) { e.preventDefault(); hit(); } });
+    $('start').addEventListener('click', start); $('reset').addEventListener('click', reset);
+    $('sound').addEventListener('click', () => { sound = !sound; $('sound').textContent = `Sound: ${sound ? 'on' : 'off'}`; $('sound').setAttribute('aria-pressed', String(sound)); });
+    $('save').addEventListener('click', () => { if (mode !== 'finished') return; const name = $('player').value.trim().replace(/\s+/g,' ').slice(0,18) || 'Player'; const entries = [...leaders(), { name, score }].sort((a,b) => b.score-a.score).slice(0,10); try { localStorage.setItem(KEY, JSON.stringify(entries)); } catch { $('empty').hidden = false; $('empty').textContent = 'Storage is unavailable on this browser.'; return; } $('save').disabled = true; renderLeaders(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'playing') { clearTimers(); mode = 'paused'; target.hidden = true; overlay.hidden = false; $('overlay-title').textContent = 'Round paused'; $('overlay-copy').textContent = 'The booth can resume with a fresh 60-second round.'; $('start').textContent = 'Restart round'; } });
+    renderLeaders(); render();
+  })();
+  </script>
+</body>
+</html>
